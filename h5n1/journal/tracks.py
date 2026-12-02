@@ -70,7 +70,8 @@ def design(df: pd.DataFrame, cols: list[str], train: np.ndarray) -> pd.DataFrame
 def sentiment_posts(platform: str) -> pd.DataFrame:
     """The platform's sentiment-set posts, at the reader's state, with the XLM-R score."""
     q = text("SELECT f.post_id, f.state, f.created_at AS ts, s.sentiment "
-             "FROM journal.post_funnel f JOIN journal.post_sentiment s USING (platform, post_id) "
+             "FROM " + M.FUNNEL + " f "
+             "JOIN journal.post_sentiment s USING (platform, post_id) "
              "WHERE f.sentiment_set AND f.platform = :p")
     with local_engine().connect() as cn:
         d = pd.read_sql(q, cn, params={"p": platform})
@@ -268,7 +269,7 @@ def track_a() -> None:
 
 def sightings(platform: str) -> pd.DataFrame:
     q = text("SELECT state, week AS day, post_id, created_at, content_class, n_sighting_posts, n_places "
-             "FROM journal.post_funnel WHERE step = 0 AND platform = :p")
+             "FROM " + M.FUNNEL + " WHERE step = 0 AND platform = :p")
     with local_engine().connect() as cn:
         return pd.read_sql(q, cn, params={"p": platform}, parse_dates=["day"])
 
