@@ -52,7 +52,8 @@ def load_posts() -> pd.DataFrame:
     q = text(
         "SELECT f.platform, f.post_id, f.author_id, f.state, f.created_at AS ts, f.week, f.step, "
         "f.sentiment_set, s.sentiment, p.text, trim(p.ul_state) AS ul_state "
-        "FROM journal.post_funnel f JOIN journal.post p USING (platform, post_id) "
+        "FROM " + M.FUNNEL + " f "
+             "JOIN journal.post p USING (platform, post_id) "
         "LEFT JOIN journal.post_sentiment s USING (platform, post_id) "
         "WHERE f.sentiment_set OR f.step IN (0, 15, 16)")
     with local_engine().connect() as cn:

@@ -14,6 +14,7 @@ commit (ef852d2).
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -23,7 +24,14 @@ from sqlalchemy import text
 
 from h5n1.journal.localdb import DATA_DIR, local_engine
 
-OUT = DATA_DIR / "models"
+# H5N1_LABELS=local runs the post analyses on the open-weight labels (journal.post_funnel_local,
+# outputs in models/local/); the default is the Claude labels. The baseline setting is shared.
+LABELS = os.environ.get("H5N1_LABELS", "claude")
+if LABELS not in ("claude", "local"):
+    raise SystemExit(f"H5N1_LABELS={LABELS!r}: use claude or local")
+BASE_OUT = DATA_DIR / "models"
+OUT = BASE_OUT / "local" if LABELS == "local" else BASE_OUT
+FUNNEL = "journal.post_funnel_local" if LABELS == "local" else "journal.post_funnel"
 KS = (7, 14, 28)
 START = pd.Timestamp("2022-08-07")
 DEV_END = pd.Timestamp("2024-12-31")
@@ -149,4 +157,4 @@ def reliability(y: np.ndarray, p: np.ndarray, bins: int = 10) -> pd.DataFrame:
 
 def chosen_params(grain: str = "state") -> dict:
     """The setting chosen by the search (baseline.py search). Fails if the search has not run."""
-    return json.loads((OUT / f"chosen_{grain}.json").read_text())["params"]
+    return json.loads((BASE_OUT / f"chosen_{grain}.json").read_text())["params"]
