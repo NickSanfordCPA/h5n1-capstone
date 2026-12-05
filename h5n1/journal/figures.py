@@ -53,7 +53,8 @@ def funnel():
     # counted from the funnel files, so the figure cannot drift from funnel.md
     from h5n1.journal.posts import OUT
     allp = pd.read_parquet(OUT / "funnel.parquet", columns=["platform"])["platform"].value_counts()
-    lf = pd.read_parquet(OUT / "label_funnel.parquet",
+    name = "label_funnel_local.parquet" if M.LABELS == "local" else "label_funnel.parquet"
+    lf = pd.read_parquet(OUT / name,
                          columns=["platform", "sentiment_set", "sighting_post", "step"])
     by = lambda mask: lf[mask].groupby("platform").size().to_dict()  # noqa: E731
     stages = [("Unique posts", allp.to_dict()), ("Reader set", by(lf["step"] >= 0)),
@@ -161,7 +162,7 @@ def mechanism():
 def rq3(dest: Path) -> None:
     """The two-panel RQ3 figure for the group draft (rq3_rq4/fig_rq3.png): (A) S4 - S3 on
     new-onset covered state-weeks, (B) the Track B O/E ratio, test period, k = 7/14/28.
-    Reads M.OUT, so H5N1_LABELS=local draws it from the open-weight labels."""
+    Reads M.OUT: the open-weight labels by default, the Claude ones with H5N1_LABELS=claude."""
     L = pd.read_csv(M.OUT / "track_a_lift.csv")
     L = L[(L.comparison == "S4 - S3") & (L.variant == "primary") & (L.period == "test") & (L.slice == "new_onset")]
     B = pd.read_csv(M.OUT / "track_b.csv")

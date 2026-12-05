@@ -9,13 +9,19 @@ No outcome data. Output: data/journal/crosscheck/*.csv and a printed summary.
 """
 from __future__ import annotations
 
+import os
+
 import pandas as pd
 from sqlalchemy import text
 
 from h5n1.journal.kappa import kappa
 from h5n1.journal.localdb import DATA_DIR, local_engine, source_engine
 
-OUT = DATA_DIR / "crosscheck"
+# Compares against the open-weight labels (journal.post_funnel_local, output crosscheck/local) by
+# default; H5N1_LABELS=claude uses the superseded Claude labels. Same switch as models.py.
+LOCAL = os.environ.get("H5N1_LABELS", "local") == "local"
+FUNNEL = "journal.post_funnel_local" if LOCAL else "journal.post_funnel"
+OUT = DATA_DIR / "crosscheck" / ("local" if LOCAL else "")
 
 
 def main() -> None:
@@ -30,7 +36,7 @@ def main() -> None:
         jp = pd.read_sql(text("SELECT post_id, trim(state) AS geo_state, geo_class, disposition_step AS rule_step, "
                               "reader_set FROM journal.post WHERE platform = 'meta'"), cn)
         jf = pd.read_sql(text("SELECT post_id, state AS reader_state, step, sentiment_set, week "
-                              "FROM journal.post_funnel WHERE platform = 'meta'"), cn, parse_dates=["week"])
+                              f"FROM {FUNNEL} WHERE platform = 'meta'"), cn, parse_dates=["week"])
     d = jp.merge(ma, on="post_id", how="outer", indicator="in")
     print("unique posts: ours", len(jp), "Max", len(ma), "common", int((d["in"] == "both").sum()))
     d = d[d["in"] == "both"].drop(columns="in").merge(mf, on="post_id", how="left").merge(jf, on="post_id", how="left")

@@ -24,9 +24,12 @@ from sqlalchemy import text
 
 from h5n1.journal.localdb import DATA_DIR, local_engine
 
-# H5N1_LABELS=local runs the post analyses on the open-weight labels (journal.post_funnel_local,
-# outputs in models/local/); the default is the Claude labels. The baseline setting is shared.
-LABELS = os.environ.get("H5N1_LABELS", "claude")
+# The post analyses run on the open-weight (local LLM) labels by default: journal.post_funnel_local,
+# outputs in models/local/. H5N1_LABELS=claude reruns them on the superseded Claude labels
+# (journal.post_funnel, outputs in models/), for historical comparison only: the Claude labels may
+# not be used for results (Meta data terms). Label-independent outputs (the baseline search and
+# chosen setting, the county model) go to BASE_OUT whichever labels are active.
+LABELS = os.environ.get("H5N1_LABELS", "local")
 if LABELS not in ("claude", "local"):
     raise SystemExit(f"H5N1_LABELS={LABELS!r}: use claude or local")
 BASE_OUT = DATA_DIR / "models"

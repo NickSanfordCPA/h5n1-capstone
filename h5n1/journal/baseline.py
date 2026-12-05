@@ -24,7 +24,7 @@ from h5n1.journal import models as M
 
 
 def search() -> None:
-    M.OUT.mkdir(parents=True, exist_ok=True)
+    M.BASE_OUT.mkdir(parents=True, exist_ok=True)
     df = M.load_state_week("detected")
     k = 14
     rows = []
@@ -46,14 +46,14 @@ def search() -> None:
               f"mf {params['max_features']!s:.4} trees {params['n_estimators']}  "
               f"new-onset {rec['mean_new_onset']:.4f}  all {rec['mean_all']:.4f}", flush=True)
     res = pd.DataFrame(rows)
-    res.to_csv(M.OUT / "search_state.csv", index=False)
+    res.to_csv(M.BASE_OUT / "search_state.csv", index=False)
     # criterion: mean new-onset PR-AUC; ties (to 4 decimals) -> shallower, then larger leaf
     res["crit"] = res["mean_new_onset"].round(4)
     best = res.sort_values(["crit", "max_depth", "min_samples_leaf"],
                            ascending=[False, True, False]).iloc[0]
     params = M.GRID[int(best["setting"])]
     waree = res.iloc[-1]
-    (M.OUT / "chosen_state.json").write_text(json.dumps({
+    (M.BASE_OUT / "chosen_state.json").write_text(json.dumps({
         "params": params, "criterion": "mean PR-AUC, k=14, new-onset, folds F1-F3",
         "mean_new_onset": float(best["mean_new_onset"]),
         "waree_mean_new_onset": float(waree["mean_new_onset"])}, indent=2))
@@ -100,9 +100,9 @@ def report() -> None:
                               "lo": lo, "hi": hi, "P(d>0)": pgt, "boot_reps": reps})
             print(f"{sname} k={k} done", flush=True)
     res, dif = pd.DataFrame(rows), pd.DataFrame(diffs)
-    res.to_csv(M.OUT / "baseline_state.csv", index=False)
-    dif.to_csv(M.OUT / "baseline_state_redating.csv", index=False)
-    pd.concat(rel).to_csv(M.OUT / "baseline_state_reliability.csv", index=False)
+    res.to_csv(M.BASE_OUT / "baseline_state.csv", index=False)
+    dif.to_csv(M.BASE_OUT / "baseline_state_redating.csv", index=False)
+    pd.concat(rel).to_csv(M.BASE_OUT / "baseline_state_reliability.csv", index=False)
     pd.set_option("display.width", 250)
     print(res.round(4).to_string(index=False))
     print(dif.round(4).to_string(index=False))

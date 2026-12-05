@@ -9,7 +9,8 @@ sent_chg; h5n1/features/x_state.build_features, pseudocount estimated through 20
 outcomes). Covered state-weeks only, the same rows in every arm. Primary: S4 - S3 PR-AUC,
 k = 14, new onset, paired week-block bootstrap.
 
-Track B. One sighting per platform state-week (journal.post_funnel, step 0). S3 is fitted on
+Track B. One sighting per platform state-week (journal.post_funnel_local, step 0; the Claude
+labels' journal.post_funnel with H5N1_LABELS=claude). S3 is fitted on
 all development state-weeks and Platt-calibrated on leave-one-season-out scores; it supplies
 the expected risk only. Primary: the O/E ratio at k = 14, sighted against non-sighted
 state-weeks of the test period, week-block bootstrap.

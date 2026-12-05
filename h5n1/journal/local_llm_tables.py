@@ -7,7 +7,7 @@
     journal.post_read_local     Gemma, Qwen and the third read side by side, with how the label
                                 was reached, which read the third reader saw first and its mode
     journal.post_funnel_local   label_funnel.py build run on post_label_local (steps 9-16); what
-                                tracks.py, mechanism.py and sensitivity.py read with H5N1_LABELS=local
+                                tracks.py, mechanism.py and sensitivity.py read by default
 
 Both steps refuse if any of the three tables already exists in the target database: nothing is
 replaced or dropped. Labels and place names only; no post text and no third-read rationale.
