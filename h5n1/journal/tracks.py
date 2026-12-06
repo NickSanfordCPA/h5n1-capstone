@@ -9,7 +9,8 @@ sent_chg; h5n1/features/x_state.build_features, pseudocount estimated through 20
 outcomes). Covered state-weeks only, the same rows in every arm. Primary: S4 - S3 PR-AUC,
 k = 14, new onset, paired week-block bootstrap.
 
-Track B. One sighting per platform state-week (journal.post_funnel, step 0). S3 is fitted on
+Track B. One sighting per platform state-week (journal.post_funnel_local, step 0; the Claude
+labels' journal.post_funnel with H5N1_LABELS=claude). S3 is fitted on
 all development state-weeks and Platt-calibrated on leave-one-season-out scores; it supplies
 the expected risk only. Primary: the O/E ratio at k = 14, sighted against non-sighted
 state-weeks of the test period, week-block bootstrap.
@@ -70,7 +71,8 @@ def design(df: pd.DataFrame, cols: list[str], train: np.ndarray) -> pd.DataFrame
 def sentiment_posts(platform: str) -> pd.DataFrame:
     """The platform's sentiment-set posts, at the reader's state, with the XLM-R score."""
     q = text("SELECT f.post_id, f.state, f.created_at AS ts, s.sentiment "
-             "FROM journal.post_funnel f JOIN journal.post_sentiment s USING (platform, post_id) "
+             "FROM " + M.FUNNEL + " f "
+             "JOIN journal.post_sentiment s USING (platform, post_id) "
              "WHERE f.sentiment_set AND f.platform = :p")
     with local_engine().connect() as cn:
         d = pd.read_sql(q, cn, params={"p": platform})
@@ -268,7 +270,7 @@ def track_a() -> None:
 
 def sightings(platform: str) -> pd.DataFrame:
     q = text("SELECT state, week AS day, post_id, created_at, content_class, n_sighting_posts, n_places "
-             "FROM journal.post_funnel WHERE step = 0 AND platform = :p")
+             "FROM " + M.FUNNEL + " WHERE step = 0 AND platform = :p")
     with local_engine().connect() as cn:
         return pd.read_sql(q, cn, params={"p": platform}, parse_dates=["day"])
 

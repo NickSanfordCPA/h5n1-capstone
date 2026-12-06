@@ -57,12 +57,17 @@ PROXY_DAYS = 14
 
 def sighting_posts() -> pd.DataFrame:
     q = text("SELECT f.platform, f.state, f.week AS day, f.post_id, f.day AS posted, f.content_class, "
-             "t.author_type, t.news_like FROM journal.post_funnel f "
+             "t.author_type, t.news_like FROM " + M.FUNNEL + " f "
              "JOIN journal.post_tag t USING (platform, post_id) WHERE f.sighting_post AND f.step IN (0, 16)")
     with local_engine().connect() as cn:
         d = pd.read_sql(q, cn, parse_dates=["day", "posted"])
     assert d.content_class.isin(["wildlife_report", "first_hand"]).all()
-    assert (d.news_like == ((d.author_type == "organisation") | (d.content_class == "wildlife_report"))).all()
+    # post_tag.news_like was built from the Claude content class; derive it from the active labels
+    # by the same rule (authors.py tags): organisation author or a relayed wildlife report.
+    news = (d.author_type == "organisation") | (d.content_class == "wildlife_report")
+    if M.LABELS == "claude":
+        assert (d.news_like == news).all()
+    d["news_like"] = news
     return d
 
 

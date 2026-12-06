@@ -53,7 +53,8 @@ def funnel():
     # counted from the funnel files, so the figure cannot drift from funnel.md
     from h5n1.journal.posts import OUT
     allp = pd.read_parquet(OUT / "funnel.parquet", columns=["platform"])["platform"].value_counts()
-    lf = pd.read_parquet(OUT / "label_funnel.parquet",
+    name = "label_funnel_local.parquet" if M.LABELS == "local" else "label_funnel.parquet"
+    lf = pd.read_parquet(OUT / name,
                          columns=["platform", "sentiment_set", "sighting_post", "step"])
     by = lambda mask: lf[mask].groupby("platform").size().to_dict()  # noqa: E731
     stages = [("Unique posts", allp.to_dict()), ("Reader set", by(lf["step"] >= 0)),
@@ -156,6 +157,36 @@ def mechanism():
     ax.text(0.99, 0.02, "Numbers: sighted state-weeks", transform=ax.transAxes, ha="right", fontsize=8, color=MUTED)
     fig.tight_layout()
     save(fig, "fig4_mechanism.png")
+
+
+def rq3(dest: Path) -> None:
+    """The two-panel RQ3 figure for the group draft (rq3_rq4/fig_rq3.png): (A) S4 - S3 on
+    new-onset covered state-weeks, (B) the Track B O/E ratio, test period, k = 7/14/28.
+    Reads M.OUT: the open-weight labels by default, the Claude ones with H5N1_LABELS=claude."""
+    L = pd.read_csv(M.OUT / "track_a_lift.csv")
+    L = L[(L.comparison == "S4 - S3") & (L.variant == "primary") & (L.period == "test") & (L.slice == "new_onset")]
+    B = pd.read_csv(M.OUT / "track_b.csv")
+    B = B[(B.gap_days == 0) & (B.slice == "all") & (B.period == "test")]
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.1))
+    for ax, d, col, ref, title, ylab in (
+            (axes[0], L, "delta", 0, "A. Volume and sentiment", "Change in PR-AUC from adding posts"),
+            (axes[1], B, "oe_ratio", 1, "B. Local dead-animal reports", "Observed-to-expected ratio")):
+        for plat in SERIES:
+            for i, k in enumerate(M.KS):
+                r = d[(d.platform == plat) & (d.k == k)].iloc[0]
+                interval(ax, i + DODGE[plat], r[col], r.lo, r.hi, plat)
+        ax.axhline(ref, color=MUTED, linewidth=0.9, zorder=1)
+        ax.set_xticks(range(3), [f"{k} days" for k in M.KS])
+        ax.set_xlim(-0.5, 2.5)
+        ax.set_xlabel("Forecast horizon")
+        ax.set_ylabel(ylab)
+        ax.set_title(title)
+        ax.grid(axis="x", visible=False)
+    legend(axes[0], loc="lower right")
+    fig.tight_layout()
+    fig.savefig(dest, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print("wrote", dest)
 
 
 if __name__ == "__main__":

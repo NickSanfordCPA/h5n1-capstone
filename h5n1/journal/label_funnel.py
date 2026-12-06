@@ -38,6 +38,7 @@ from sqlalchemy import text
 from h5n1.journal.funnel import STEPS as STEPS_1_8
 from h5n1.journal.labels import FIELDS, LAB, STATES, derive
 from h5n1.journal.localdb import REPO, assert_local, local_engine
+from h5n1.journal.models import LABELS
 from h5n1.journal.posts import OUT
 
 # wave -> first superseded batch. Earlier waves arrive in the kept-label file, which
@@ -45,8 +46,11 @@ from h5n1.journal.posts import OUT
 WAVES = {"wave3": None}
 CARRIED = LAB / "carried3.parquet"
 MERGED = LAB / "merged.parquet"
-FUNNEL = OUT / "label_funnel.parquet"
-DOC = REPO / "docs" / "journal_rebuild" / "funnel.md"
+FUNNEL = OUT / "label_funnel.parquet"            # the Claude labels (build's default; superseded)
+FUNNEL_LOCAL = OUT / "label_funnel_local.parquet"  # the open-weight labels (local_llm_tables.py)
+# `report` follows H5N1_LABELS (default local): funnel.md is the open-weight funnel the paper uses;
+# with H5N1_LABELS=claude it writes the superseded Claude funnel to funnel_claude.md.
+DOC = REPO / "docs" / "journal_rebuild" / ("funnel.md" if LABELS == "local" else "funnel_claude.md")
 NOT_CONTIGUOUS = {"AK", "HI", "PR", "GU", "VI", "AS", "MP"}
 EXCLUDE_NAMES = {"outside_us": "Outside the US", "retrospective": "Retrospective",
                  "not_hpai": "Not HPAI", "not_credible": "Not credible"}
@@ -258,12 +262,15 @@ def _place_key(s: str) -> str:
     return re.sub(r"[^\w]+", " ", s).strip()
 
 
-def build() -> None:
+def build(lab: pd.DataFrame | None = None, table: str = "post_funnel", out=FUNNEL,
+          note: str = "the reader state") -> pd.DataFrame:
+    """Steps 9-16. `lab` defaults to the Claude labels (MERGED); local_llm_tables passes the
+    open-weight labels and its own table name."""
     p = pd.read_parquet(OUT / "funnel.parquet", columns=[
         "platform", "post_id", "collector", "created_at", "lang_detected", "state", "geo_tier",
         "author_id", "reader_set"])
     p = p[p["reader_set"]].drop(columns="reader_set").rename(columns={"state": "geo_state"})
-    lab = pd.read_parquet(MERGED)
+    lab = pd.read_parquet(MERGED) if lab is None else lab
     d = p.merge(lab, on=["platform", "post_id"], validate="1:1")
     assert len(d) == len(p) == len(lab)
     day = d["created_at"].dt.tz_convert("UTC").dt.normalize().dt.tz_localize(None)
@@ -317,23 +324,25 @@ def build() -> None:
             "place_state", "place_name", "sentiment_set", "sighting_post", "step", "disposition",
             "n_sighting_posts", "n_places"]
     d = d[cols]
-    d.to_parquet(FUNNEL, index=False)
+    d.to_parquet(out, index=False)
     eng = local_engine()
     assert_local(eng)
     with eng.begin() as cn:
-        cn.execute(text("DROP TABLE IF EXISTS journal.post_funnel"))
-        d.to_sql("post_funnel", cn, schema="journal", index=False, chunksize=2000, method="multi")
-        cn.execute(text("ALTER TABLE journal.post_funnel ADD PRIMARY KEY (platform, post_id)"))
-        cn.execute(text("CREATE INDEX ix_post_funnel_sw ON journal.post_funnel (platform, state, week)"))
+        if table == "post_funnel":
+            cn.execute(text("DROP TABLE IF EXISTS journal.post_funnel"))
+        d.to_sql(table, cn, schema="journal", index=False, chunksize=2000, method="multi")
+        cn.execute(text(f"ALTER TABLE journal.{table} ADD PRIMARY KEY (platform, post_id)"))
+        cn.execute(text(f"CREATE INDEX ix_{table}_sw ON journal.{table} (platform, state, week)"))
         cn.execute(text(
-            "COMMENT ON TABLE journal.post_funnel IS 'Journal rebuild: every reader-set post with "
+            f"COMMENT ON TABLE journal.{table} IS 'Journal rebuild: every reader-set post with "
             "its label-step disposition (steps 9-16; step 0 = Track B sighting, one per platform "
-            "state-week), sentiment_set (Track A) and the reader state. Built by label_funnel.py "
+            f"state-week), sentiment_set (Track A) and {note}. Built by label_funnel.py "
             "build. No outcome data.'"))
-    print(f"{len(d):,} posts -> {FUNNEL} and journal.post_funnel")
+    print(f"{len(d):,} posts -> {out} and journal.{table}")
     print(pd.crosstab([d["step"], d["disposition"]], d["platform"], margins=True).to_string())
     print("sentiment set:", d.groupby("platform")["sentiment_set"].sum().to_dict(),
           " moved state:", d.groupby("platform")["state_moved"].sum().to_dict())
+    return d
 
 
 def _row(label: str, vals, bold: bool = False) -> str:
@@ -344,7 +353,8 @@ def _row(label: str, vals, bold: bool = False) -> str:
 
 
 def report() -> None:
-    d = pd.read_parquet(FUNNEL)
+    local = LABELS == "local"
+    d = pd.read_parquet(FUNNEL_LOCAL if local else FUNNEL)
     allp = pd.read_parquet(OUT / "funnel.parquet", columns=["platform", "disposition_step"])
     raw = pd.read_parquet(OUT / "raw_rows.parquet", columns=["platform"])["platform"].value_counts()
     plats = ["meta", "x"]
@@ -397,13 +407,27 @@ def report() -> None:
     w("| 15 | Alaska, Hawaii or a territory |")
     w("| 16 | A later post in the same state and week (ending Sunday) as an earlier sighting, per platform |")
     w("")
-    w("Labels: every reader-set post was read twice by independent Sonnet readers. Where the "
-      "reads differed on `relevant`, `content_class`, `place_state` or sighting status, an Opus "
-      "adjudicator's row is used; otherwise read A's row (the reads agree on those fields).\n")
-    w("| Label source | Meta | X |")
-    w("|---|---:|---:|")
-    w(_row("Two reads agree on the analysis fields", n(d["label_source"] == "reads")))
-    w(_row("Adjudicated", n(d["label_source"] == "adjudicated")))
+    if local:
+        w("Labels: every reader-set post was read twice by open-weight models run locally "
+          "(Gemma 4 26B and Qwen3.5-9B). Where the reads differed in a way that changes the "
+          "sighting answer, sentiment-set membership or state, a third Gemma read decides; "
+          "otherwise, including where they differed only on another analysis field, the Gemma "
+          "read is used (local_llm_third.py).\n")
+        w("| Label source | Meta | X |")
+        w("|---|---:|---:|")
+        w(_row("Two reads agree on the analysis fields", n(d["label_source"] == "reads_agree")))
+        w(_row("Third read", n(d["label_source"] == "third_read")))
+        w(_row("Gemma read (difference outside the third-read fields)",
+               n(d["label_source"] == "gemma_not_third_read")))
+    else:
+        w("Labels (SUPERSEDED, not for results): every reader-set post was read twice by "
+          "independent Sonnet readers. Where the reads differed on `relevant`, `content_class`, "
+          "`place_state` or sighting status, an Opus adjudicator's row is used; otherwise read "
+          "A's row (the reads agree on those fields).\n")
+        w("| Label source | Meta | X |")
+        w("|---|---:|---:|")
+        w(_row("Two reads agree on the analysis fields", n(d["label_source"] == "reads")))
+        w(_row("Adjudicated", n(d["label_source"] == "adjudicated")))
     w("")
 
     ss = d[d["sentiment_set"]]
@@ -452,6 +476,10 @@ def report() -> None:
     w("A sighting's class is the class of the first sighting post in its state-week. Distinct "
       "named places are counted from the readers' free-text `place_name` after lower-casing and "
       "removing punctuation, so two spellings of one place count twice.\n")
+    if local:
+        DOC.write_text("\n".join(L), encoding="utf-8")
+        print(f"wrote {DOC}")
+        return
     w("## Labels after the X re-pull\n")
     w("The English X posts of 2022-06 to 2024-12 were first collected by an earlier scraper and "
       "were replaced on 2026-11-18 by a pull with the same collector and queries as the later "

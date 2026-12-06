@@ -47,7 +47,7 @@ TABLES = {"detected": "model_county_day_35", "coll": "model_county_day_35_coll"}
 
 
 def sample_path(wild: str):
-    return M.OUT / f"county_sample_{wild}.parquet"
+    return M.BASE_OUT / f"county_sample_{wild}.parquet"
 
 
 def sample(wild: str) -> pd.DataFrame:
@@ -71,7 +71,7 @@ def sample(wild: str) -> pd.DataFrame:
         df = pd.read_sql(text(q), cn, parse_dates=["day"])
     assert (df.y7 == df.target_outbreak_next_7d).all(), "recomputed 7-day target disagrees"
     assert not df.fips.str.startswith("091").any(), "Connecticut planning-region FIPS"
-    M.OUT.mkdir(parents=True, exist_ok=True)
+    M.BASE_OUT.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path, index=False)
     print(f"{wild}: {len(df):,} rows cached ({int(df.hashed.sum()):,} hashed, "
           f"{int((df.day.dt.dayofweek == 6).sum()):,} Sundays, {int(df.y7.sum()):,} y7)", flush=True)
@@ -115,7 +115,7 @@ def masks(df: pd.DataFrame, k: int, train_through: pd.Timestamp, last: pd.Timest
 def search() -> None:
     df = sample("detected")
     cols, k = columns(df), SEARCH_K
-    path = M.OUT / "county_search.csv"
+    path = M.BASE_OUT / "county_search.csv"
     done = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=["setting"])
     rows = done.to_dict("records")
     for i, params in enumerate(M.GRID):
@@ -137,7 +137,7 @@ def search() -> None:
     res["crit"] = res["mean"].round(4)
     best = res.sort_values(["crit", "max_depth", "min_samples_leaf"], ascending=[False, True, False]).iloc[0]
     params = M.GRID[int(best["setting"])]
-    (M.OUT / "chosen_county.json").write_text(json.dumps({
+    (M.BASE_OUT / "chosen_county.json").write_text(json.dumps({
         "params": params, "criterion": "mean PR-AUC, k=7, all county-Sundays, folds F1-F3, one seed",
         "mean": float(best["mean"]), "waree_mean": float(res.iloc[-1]["mean"])}, indent=2))
     print(f"\nchosen: {params}  ({best['mean']:.4f}; Waree's {res.iloc[-1]['mean']:.4f})")
@@ -167,12 +167,12 @@ def rollup() -> None:
             r =(1 - (1 - pc.p).groupby([pc.state, pc.day]).prod()).rename("rollup").reset_index()
             rolled.append(r.assign(wild=wild, setting=sname, k=k))
             print(f"{wild} {sname} k={k}: county PR-AUC {scores[-1]['pr_auc']:.4f}, {len(r)} state-weeks", flush=True)
-    pd.DataFrame(scores).to_csv(M.OUT / "county_scores.csv", index=False)
-    pd.concat(rel).to_csv(M.OUT / "county_reliability.csv", index=False)
+    pd.DataFrame(scores).to_csv(M.BASE_OUT / "county_scores.csv", index=False)
+    pd.concat(rel).to_csv(M.BASE_OUT / "county_reliability.csv", index=False)
     ru = pd.concat(rolled)
-    ru.to_csv(M.OUT / "county_rollup_preds.csv", index=False)
+    ru.to_csv(M.BASE_OUT / "county_rollup_preds.csv", index=False)
     # one row per county-Sunday, run and horizon: the mean of the five seeds, with the outcome
-    pd.concat(county).to_parquet(M.OUT / "county_preds.parquet", index=False)
+    pd.concat(county).to_parquet(M.BASE_OUT / "county_preds.parquet", index=False)
 
     params = M.chosen_params("state")
     sw = M.load_state_week("detected")

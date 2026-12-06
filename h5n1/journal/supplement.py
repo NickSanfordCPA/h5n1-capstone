@@ -13,8 +13,10 @@ Emoji. Sentiment-set posts that contain an emoji are rescored with the emoji rem
 model and preprocessing. Reported: how many posts have an emoji, how the score and the
 predicted label move, and Track A with the no-emoji scores in place of the originals.
 
-Outputs in data/journal/supplement/: language_a.csv, language_b.csv, emoji_posts.csv,
-emoji_transitions.csv, emoji_a.csv.
+Outputs in data/journal/supplement/local/ (the open-weight labels, the default; with
+H5N1_LABELS=claude, data/journal/supplement/): language_a.csv, language_b.csv, emoji_posts.csv,
+emoji_transitions.csv, emoji_a.csv. The xlmr_score paths above are for the Claude layout; with
+the default, read emoji_in.parquet from and write emoji_scores to supplement/local/.
 """
 from __future__ import annotations
 
@@ -28,7 +30,7 @@ from sqlalchemy import text
 from h5n1.journal import models as M
 from h5n1.journal.localdb import DATA_DIR, local_engine
 
-OUT = DATA_DIR / "supplement"
+OUT = DATA_DIR / "supplement" / "local" if M.LABELS == "local" else DATA_DIR / "supplement"
 EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️‍⃣]+")
 LABELS = np.array(["negative", "neutral", "positive"])
 
@@ -38,7 +40,7 @@ def load_posts(with_text: bool = False) -> pd.DataFrame:
         "SELECT f.platform, f.post_id, f.author_id, f.state, f.created_at AS ts, f.week, f.step, "
         "f.sentiment_set, f.lang_detected AS lang, s.sentiment, s.p_neg, s.p_neu, s.p_pos"
         + (", p.text" if with_text else "") +
-        " FROM journal.post_funnel f JOIN journal.post p USING (platform, post_id) "
+        " FROM " + M.FUNNEL + " f JOIN journal.post p USING (platform, post_id) "
         "LEFT JOIN journal.post_sentiment s USING (platform, post_id) "
         "WHERE f.sentiment_set OR f.step IN (0, 15, 16)")
     with local_engine().connect() as cn:

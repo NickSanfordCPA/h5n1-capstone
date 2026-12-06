@@ -1,5 +1,9 @@
 """Human validation of the reader labels (protocol section 11; gate 2).
 
+SUPERSEDED for results: this module samples from and scores against the Claude labels
+(journal.post_funnel, post_label). The open-weight labels are checked against the same human
+codes by local_llm_kappa.py, whose output (labels_local/human_check.csv) is the one to report.
+
     uv run --extra journal python -m h5n1.journal.kappa sample     # design and draw, once
     uv run --extra journal python -m h5n1.journal.kappa packets    # one workbook per coder
     uv run --extra journal python -m h5n1.journal.kappa retained   # the sample against today's reader set
